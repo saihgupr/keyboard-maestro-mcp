@@ -1,4 +1,4 @@
-import { runAppleScript } from '../utils/applescript.js';
+import { runAppleScript, escapeAppleScriptString } from '../utils/applescript.js';
 
 interface Variable {
     name: string;
@@ -11,7 +11,7 @@ interface Variable {
 export async function getVariable(name: string): Promise<string> {
     try {
         const result = await runAppleScript(
-            `tell application "Keyboard Maestro Engine" to getvariable "${name}"`
+            `tell application "Keyboard Maestro Engine" to getvariable "${escapeAppleScriptString(name)}"`
         );
         return result;
     } catch (error: any) {
@@ -24,11 +24,12 @@ export async function getVariable(name: string): Promise<string> {
  */
 export async function setVariable(name: string, value: string): Promise<string> {
     try {
-        // Escape the value for AppleScript
-        const escapedValue = value.replace(/"/g, '\\"');
+        // Escape the name and value for AppleScript
+        const escapedName = escapeAppleScriptString(name);
+        const escapedValue = escapeAppleScriptString(value);
 
         await runAppleScript(
-            `tell application "Keyboard Maestro Engine" to setvariable "${name}" to "${escapedValue}"`
+            `tell application "Keyboard Maestro Engine" to setvariable "${escapedName}" to "${escapedValue}"`
         );
         return `Variable "${name}" set successfully`;
     } catch (error: any) {
@@ -42,7 +43,7 @@ export async function setVariable(name: string, value: string): Promise<string> 
 export async function deleteVariable(name: string): Promise<string> {
     try {
         await runAppleScript(
-            `tell application "Keyboard Maestro Engine" to setvariable "${name}" to "%Delete%"`
+            `tell application "Keyboard Maestro Engine" to setvariable "${escapeAppleScriptString(name)}" to "%Delete%"`
         );
         return `Variable "${name}" deleted successfully`;
     } catch (error: any) {

@@ -1,4 +1,4 @@
-import { runAppleScript, runAppleScriptFile } from '../utils/applescript.js';
+import { runAppleScript, runAppleScriptFile, escapeAppleScriptString } from '../utils/applescript.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -96,7 +96,7 @@ end tell`;
  * Search for macros by name
  */
 export async function searchMacros(query: string): Promise<MacroInfo[]> {
-  const escapedQuery = query.replace(/"/g, '\\"');
+  const escapedQuery = escapeAppleScriptString(query);
   try {
     const script = `
 tell application "Keyboard Maestro"
@@ -135,9 +135,10 @@ end tell`;
  */
 export async function getMacro(identifier: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${identifier}" or id is "${identifier}"
+  set theMacro to first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}"
   return name of theMacro & "|" & id of theMacro & "|" & enabled of theMacro
 end tell`;
 
@@ -155,9 +156,10 @@ end tell`;
  */
 export async function getMacroXml(identifier: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${identifier}" or id is "${identifier}"
+  set theMacro to first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}"
   return xml of theMacro
 end tell`;
     return await runAppleScriptFile(script);
@@ -170,7 +172,7 @@ end tell`;
  * Create a new macro with a name. Optionally include action XML to add an initial action.
  */
 export async function createMacro(name: string, actionXml?: string, groupName?: string): Promise<string> {
-  const escapedName = name.replace(/"/g, '\\"');
+  const escapedName = escapeAppleScriptString(name);
 
   try {
     const script = groupName
@@ -178,7 +180,7 @@ export async function createMacro(name: string, actionXml?: string, groupName?: 
 tell application "Keyboard Maestro"
   set newMacro to make new macro with properties {name:"${escapedName}"}
   set macroId to id of newMacro
-  move newMacro to macro group "${groupName.replace(/"/g, '\\"')}"
+  move newMacro to macro group "${escapeAppleScriptString(groupName)}"
   return macroId
 end tell`
       : `
@@ -205,10 +207,11 @@ end tell`;
  */
 export async function duplicateMacro(identifier: string, newName?: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = newName
       ? `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${identifier}" or id is "${identifier}"
+  set theMacro to first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}"
   set newMacros to duplicate theMacro
   
   if class of newMacros is list then
@@ -217,12 +220,12 @@ tell application "Keyboard Maestro"
     set newMacro to newMacros
   end if
   
-  set name of newMacro to "${newName.replace(/"/g, '\\"')}"
+  set name of newMacro to "${escapeAppleScriptString(newName)}"
   return id of newMacro
 end tell`
       : `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${identifier}" or id is "${identifier}"
+  set theMacro to first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}"
   set newMacros to duplicate theMacro
   
   if class of newMacros is list then
@@ -246,19 +249,21 @@ end tell`;
  */
 export async function addAction(macroIdentifier: string, actionXml: string): Promise<string> {
   const tempPath = writeTempXml(actionXml);
+  const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
+  const escapedTempPath = escapeAppleScriptString(tempPath);
   try {
     // Get current action count before adding
     const countScript = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   return count of actions of theMacro
 end tell`;
     const beforeCount = parseInt(await runAppleScriptFile(countScript)) || 0;
 
     const script = `
-set xmlContent to read POSIX file "${tempPath}" as «class utf8»
+set xmlContent to read POSIX file "${escapedTempPath}" as «class utf8»
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
     make new action with properties {xml:xmlContent}
   end tell
@@ -285,8 +290,8 @@ end tell`;
  */
 export async function moveMacroToGroup(macroIdentifier: string, groupIdentifier: string): Promise<string> {
   try {
-    const escapedMacro = macroIdentifier.replace(/"/g, '\\"');
-    const escapedGroup = groupIdentifier.replace(/"/g, '\\"');
+    const escapedMacro = escapeAppleScriptString(macroIdentifier);
+    const escapedGroup = escapeAppleScriptString(groupIdentifier);
     const script = `
 tell application "Keyboard Maestro"
   set theMacro to first macro whose name is "${escapedMacro}" or id is "${escapedMacro}"
@@ -306,10 +311,12 @@ end tell`;
 export async function addTrigger(macroIdentifier: string, triggerXml: string): Promise<string> {
   const tempPath = writeTempXml(triggerXml);
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
+    const escapedTempPath = escapeAppleScriptString(tempPath);
     const script = `
-set xmlContent to read POSIX file "${tempPath}" as «class utf8»
+set xmlContent to read POSIX file "${escapedTempPath}" as «class utf8»
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
     make new trigger with properties {xml:xmlContent}
   end tell
@@ -329,11 +336,12 @@ end tell`;
  */
 export async function deleteTrigger(macroIdentifier: string, triggerIndex: number): Promise<string> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    delete trigger ${triggerIndex}
+    delete trigger ${Number(triggerIndex)}
   end tell
 end tell`;
 
@@ -350,9 +358,10 @@ end tell`;
  */
 export async function deleteMacro(identifier: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  delete (first macro whose name is "${identifier}" or id is "${identifier}")
+  delete (first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}")
 end tell`;
 
     await runAppleScriptFile(script);
@@ -367,9 +376,10 @@ end tell`;
  */
 export async function setMacroEnabled(identifier: string, enabled: boolean): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  set enabled of (first macro whose name is "${identifier}" or id is "${identifier}") to ${enabled}
+  set enabled of (first macro whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}") to ${enabled ? 'true' : 'false'}
 end tell`;
 
     await runAppleScriptFile(script);
@@ -415,7 +425,7 @@ end tell`;
  */
 export async function createGroup(name: string): Promise<string> {
   try {
-    const escapedName = name.replace(/"/g, '\\"');
+    const escapedName = escapeAppleScriptString(name);
     const script = `
 tell application "Keyboard Maestro"
   set newGroup to make new macro group with properties {name:"${escapedName}"}
@@ -435,9 +445,10 @@ end tell`;
  */
 export async function deleteGroup(identifier: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  delete (first macro group whose name is "${identifier}" or id is "${identifier}")
+  delete (first macro group whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}")
 end tell`;
 
     await runAppleScriptFile(script);
@@ -452,9 +463,10 @@ end tell`;
  */
 export async function toggleGroup(identifier: string, enabled: boolean): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = `
 tell application "Keyboard Maestro"
-  set enabled of (first macro group whose name is "${identifier}" or id is "${identifier}") to ${enabled}
+  set enabled of (first macro group whose name is "${escapedIdentifier}" or id is "${escapedIdentifier}") to ${enabled ? 'true' : 'false'}
 end tell`;
 
     await runAppleScriptFile(script);
@@ -469,9 +481,10 @@ end tell`;
  */
 export async function executeMacro(identifier: string, parameter?: string): Promise<string> {
   try {
+    const escapedIdentifier = escapeAppleScriptString(identifier);
     const script = parameter
-      ? `tell application "Keyboard Maestro Engine" to do script "${identifier}" with parameter "${parameter}"`
-      : `tell application "Keyboard Maestro Engine" to do script "${identifier}"`;
+      ? `tell application "Keyboard Maestro Engine" to do script "${escapedIdentifier}" with parameter "${escapeAppleScriptString(parameter)}"`
+      : `tell application "Keyboard Maestro Engine" to do script "${escapedIdentifier}"`;
 
     await runAppleScript(script);
     return `Macro "${identifier}" executed successfully`;
@@ -485,11 +498,12 @@ export async function executeMacro(identifier: string, parameter?: string): Prom
  */
 export async function getActionXml(macroIdentifier: string, actionIndex: number): Promise<string> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    return xml of action ${actionIndex}
+    return xml of action ${Number(actionIndex)}
   end tell
 end tell`;
 
@@ -505,12 +519,14 @@ end tell`;
 export async function setActionXml(macroIdentifier: string, actionIndex: number, xml: string): Promise<string> {
   const tempPath = writeTempXml(xml);
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
+    const escapedTempPath = escapeAppleScriptString(tempPath);
     const script = `
-set xmlContent to read POSIX file "${tempPath}" as «class utf8»
+set xmlContent to read POSIX file "${escapedTempPath}" as «class utf8»
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    set xml of action ${actionIndex} to xmlContent
+    set xml of action ${Number(actionIndex)} to xmlContent
   end tell
 end tell`;
 
@@ -528,11 +544,12 @@ end tell`;
  */
 export async function deleteAction(macroIdentifier: string, actionIndex: number): Promise<string> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    delete action ${actionIndex}
+    delete action ${Number(actionIndex)}
   end tell
 end tell`;
 
@@ -554,18 +571,19 @@ export async function searchReplaceInAction(
 ): Promise<string> {
   try {
     // Escape for AppleScript
-    const escapedSearch = searchText.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const escapedReplace = replaceText.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
+    const escapedSearch = escapeAppleScriptString(searchText);
+    const escapedReplace = escapeAppleScriptString(replaceText);
 
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    set theXML to xml of action ${actionIndex}
+    set theXML to xml of action ${Number(actionIndex)}
     tell application "Keyboard Maestro Engine"
       set fixedXML to search theXML for "${escapedSearch}" replace "${escapedReplace}" regex false case sensitive true process tokens false
     end tell
-    set xml of action ${actionIndex} to fixedXML
+    set xml of action ${Number(actionIndex)} to fixedXML
   end tell
 end tell`;
 
@@ -581,9 +599,10 @@ end tell`;
  */
 export async function listActions(macroIdentifier: string): Promise<any[]> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   set resultList to {}
   set actionCount to count of actions of theMacro
   
@@ -623,14 +642,15 @@ end tell`;
  */
 export async function moveAction(macroIdentifier: string, actionIndex: number, newIndex: number): Promise<string> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    if ${newIndex} > count of actions then
-      move action ${actionIndex} to after last action
+    if ${Number(newIndex)} > count of actions then
+      move action ${Number(actionIndex)} to after last action
     else
-      move action ${actionIndex} to before action ${newIndex}
+      move action ${Number(actionIndex)} to before action ${Number(newIndex)}
     end if
   end tell
 end tell`;
@@ -647,11 +667,12 @@ end tell`;
  */
 export async function getTriggerXml(macroIdentifier: string, triggerIndex: number): Promise<string> {
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
     const script = `
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    return xml of trigger ${triggerIndex}
+    return xml of trigger ${Number(triggerIndex)}
   end tell
 end tell`;
 
@@ -667,12 +688,14 @@ end tell`;
 export async function setTriggerXml(macroIdentifier: string, triggerIndex: number, xml: string): Promise<string> {
   const tempPath = writeTempXml(xml);
   try {
+    const escapedMacroIdentifier = escapeAppleScriptString(macroIdentifier);
+    const escapedTempPath = escapeAppleScriptString(tempPath);
     const script = `
-set xmlContent to read POSIX file "${tempPath}" as «class utf8»
+set xmlContent to read POSIX file "${escapedTempPath}" as «class utf8»
 tell application "Keyboard Maestro"
-  set theMacro to first macro whose name is "${macroIdentifier}" or id is "${macroIdentifier}"
+  set theMacro to first macro whose name is "${escapedMacroIdentifier}" or id is "${escapedMacroIdentifier}"
   tell theMacro
-    set xml of trigger ${triggerIndex} to xmlContent
+    set xml of trigger ${Number(triggerIndex)} to xmlContent
   end tell
 end tell`;
 
@@ -723,7 +746,7 @@ export async function addPauseAction(
 	<key>MacroActionType</key>
 	<string>Pause</string>
 	<key>Time</key>
-	<string>${seconds}</string>
+	<string>${Number(seconds)}</string>
 	<key>TimeOutAbortsMacro</key>
 	<true/>
 </dict>`;

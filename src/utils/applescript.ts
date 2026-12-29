@@ -1,14 +1,24 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+const MAX_BUFFER = 1024 * 1024 * 50;
 
 /**
- * Execute an AppleScript and return the result
+ * Escape a value for safe insertion inside an AppleScript string literal.
+ * Backslashes must be escaped before quotes.
  */
-export async function runAppleScript(script: string): Promise<string> {
+export function escapeAppleScriptString(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/**
+ * Run an AppleScript without a shell, so the script text is never parsed by sh
+ */
+async function execAppleScript(script: string): Promise<string> {
     try {
-        const { stdout, stderr } = await execAsync(`osascript -e '${script.replace(/'/g, "'\\''")}'`, { maxBuffer: 1024 * 1024 * 50 });
+        const { stdout, stderr } = await execFileAsync('osascript', ['-e', script], { maxBuffer: MAX_BUFFER });
         if (stderr) {
             console.error('AppleScript stderr:', stderr);
         }
@@ -19,21 +29,17 @@ export async function runAppleScript(script: string): Promise<string> {
 }
 
 /**
+ * Execute an AppleScript and return the result
+ */
+export async function runAppleScript(script: string): Promise<string> {
+    return execAppleScript(script);
+}
+
+/**
  * Execute a multi-line AppleScript
  */
 export async function runAppleScriptFile(script: string): Promise<string> {
-    try {
-        // Use heredoc style for multi-line scripts
-        const { stdout, stderr } = await execAsync(`osascript <<'APPLESCRIPT'
-${script}
-APPLESCRIPT`, { maxBuffer: 1024 * 1024 * 50 });
-        if (stderr) {
-            console.error('AppleScript stderr:', stderr);
-        }
-        return stdout.trim();
-    } catch (error: any) {
-        throw new Error(`AppleScript error: ${error.message}`);
-    }
+    return execAppleScript(script);
 }
 
 /**
